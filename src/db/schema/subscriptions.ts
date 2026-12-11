@@ -66,6 +66,7 @@ export const planItems = pgTable(
     quantityPerPeriod: integer("quantity_per_period").notNull().default(1),
   },
   (t) => [
+    index("plan_items_tenant_idx").on(t.tenantId),
     index("plan_items_plan_idx").on(t.planId),
     check("plan_items_quantity_positive", sql`${t.quantityPerPeriod} > 0`),
   ],
