@@ -63,6 +63,7 @@ export const packageItems = pgTable(
     quantity: integer("quantity").notNull().default(1),
   },
   (t) => [
+    index("package_items_tenant_idx").on(t.tenantId),
     index("package_items_package_idx").on(t.packageId),
     check("package_items_quantity_positive", sql`${t.quantity} > 0`),
   ],
