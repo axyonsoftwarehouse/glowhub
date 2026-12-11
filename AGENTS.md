@@ -27,10 +27,10 @@ Cada linha é uma lei que o código já obedece. A última coluna diz o que queb
 
 | Regra | Por quê | Enforced by |
 |---|---|---|
-| Toda tabela de domínio tem `tenant_id` não-nulo, FK em cascata e índice que começa nele | RLS só protege se a coluna existir; sem índice, a policy varre a tabela e o custo impede o isolamento de escalar | `src/db/tenant-boundary.test.ts` |
-| Dinheiro é inteiro em centavos; conversão de/para texto só em `src/lib/money.ts` | Ponto flutuante perde centavo em soma, rateio e relatório | `src/lib/money.test.ts` |
-| Lançamento contábil não se edita nem se apaga; correção é lançamento reverso | O livro é auditoria: reescrever o passado apaga a trilha de quem cobrou o quê | `Não fiscalizado` — triggers e revogação de grants em `db/rls.sql`; nenhum teste roda contra o banco |
-| Data de calendário ("hoje", início/fim de dia, slot) sai de `src/lib/timezone.ts` | `toISOString()` usa UTC e, no Brasil, vira o dia seguinte a partir das 21h | `src/lib/timezone.test.ts` |
+| Toda tabela de domínio tem `tenant_id` não-nulo, FK em cascata, índice que começa nele e entrada em `db/rls.sql` | RLS só protege se a coluna existir e a tabela estiver na lista; sem índice, a policy varre a tabela e o custo impede o isolamento de escalar | `src/db/tenant-boundary.test.ts` |
+| Dinheiro é inteiro em centavos (`*_cents`), nunca float ou `numeric`; entrada e exibição canônica em `src/lib/money.ts` | Ponto flutuante perde centavo em soma, rateio e relatório | `src/lib/money.test.ts` e `src/db/money-in-cents.test.ts` |
+| Lançamento contábil não se edita nem se apaga; correção é lançamento reverso | O livro é auditoria: reescrever o passado apaga a trilha de quem cobrou o quê | `Não fiscalizado` — triggers e revogação de grants em `db/rls.sql`; nenhum teste automatizado exercita o trigger ou o `revoke` |
+| Conversão entre hora de parede do tenant e UTC sai de `src/lib/timezone.ts` | Offset manual e `toISOString()` de um instante erram o dia no Brasil | `src/lib/timezone.test.ts` |
 | Pagamento repetido não cobra duas vezes: chave idempotente por operação | Webhook reentregue ou duplo clique não podem duplicar receita nem baixa | `Não fiscalizado` — unicidade em `src/db/schema/payments.ts` e `src/db/schema/ledger.ts`, sem teste que repita a confirmação |
 
 A tabela não cabe o detalhe: os ADRs em `docs/adr/README.md` explicam a decisão e nomeiam arquivo, função e teste.
@@ -67,4 +67,6 @@ Retratos datados (mapas gerados, relatórios) apontam para cá e declaram a data
 ## Pendências conhecidas
 
 - Backlog priorizado e riscos: `docs/relatorio-projeto.md`. Os bloqueios para cliente real hoje são o e-mail (sem `RESEND_API_KEY`, `src/lib/email.ts` só loga, e não há retry de envio), banco de produção dedicado com domínio próprio e revisão final de segurança, e push/EAS do app mobile.
+- Telas que ainda derivam dia/mês em UTC, sem `src/lib/timezone.ts`: `src/app/(app)/closing/page.tsx`, `src/app/(app)/reports/page.tsx` e `src/app/(app)/reports/profitability/page.tsx` (além de `src/app/(app)/clients/page.tsx`, `src/app/(app)/loyalty/actions.ts` e `src/app/api/v1/appointments/route.ts`). A partir das 21h em São Paulo, o período vira o dia seguinte.
+- Resgates de pacote e assinatura usam chave idempotente aleatória (`src/app/(app)/packages/actions.ts`, `src/app/(app)/subscriptions/actions.ts`): repetir o formulário pode duplicar a partida no ledger.
 - Agendamento duplo não está em aberto: a exclusion constraint `appointments_no_overlap` está em `drizzle/0002_appointments_no_overlap.sql` e é aplicada pelas migrations, embora não apareça no schema Drizzle.

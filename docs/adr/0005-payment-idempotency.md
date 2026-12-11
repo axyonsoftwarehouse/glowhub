@@ -8,13 +8,13 @@ Webhook é reentregue, o usuário clica duas vezes e o cron roda de novo. Se cad
 
 ## Decisão
 
-Toda operação que move dinheiro carrega uma chave idempotente determinística, única por tenant. `journal_entries` tem índice único em (`tenant_id`, `idempotency_key`); `payments` tem o mesmo par. A confirmação usa `payment-confirm-<payment.id>`, o estorno usa `payment-refund-<payment.id>`, e `confirmPendingPayment` devolve `already: true` quando o pagamento não está mais pendente. Webhooks são gravados com índice único em (`provider`, `event_id`) antes de despachar o efeito no ledger.
+Pagamento e lançamento no ledger carregam uma chave idempotente determinística, única por tenant. `journal_entries` tem índice único em (`tenant_id`, `idempotency_key`); `payments` tem o mesmo par. A confirmação usa `payment-confirm-<payment.id>`, o estorno usa `payment-refund-<payment.id>`, e `confirmPendingPayment` devolve `already: true` quando o status não é `pending` nem `failed`. Webhooks são gravados com índice único em (`provider`, `event_id`) antes de despachar o efeito no ledger.
 
 ## Consequências
 
 - Repetir a mesma operação falha na unicidade ou vira no-op, nunca duplica receita.
 - A chave precisa ser derivada do fato (id do pagamento, id da cobrança), não de `randomUUID()` em retry.
-- Uma chave nova para a mesma operação é um bug de chamada, não de banco.
+- Fora da garantia: o resgate de pacote e de assinatura ainda usa `randomUUID()` (`src/app/(app)/packages/actions.ts`, `src/app/(app)/subscriptions/actions.ts`) e pode duplicar a partida se o formulário repetir. Dívida registrada no AGENTS.md.
 
 ## Enforced by
 

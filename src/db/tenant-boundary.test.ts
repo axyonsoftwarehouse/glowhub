@@ -1,3 +1,4 @@
+import { readdirSync, readFileSync } from "node:fs";
 import { getTableConfig, PgTable } from "drizzle-orm/pg-core";
 import { describe, expect, it } from "vitest";
 import * as schema from "./schema";
@@ -55,7 +56,7 @@ describe("fronteira por tenant no schema Drizzle", () => {
 
   it("toda tabela de dominio tem tenant_id nao-nulo", () => {
     const missing = tables
-      .filter(({ config }) => !(config.name in ALLOWED_WITHOUT_TENANT))
+      .filter(({ config }) => !Object.hasOwn(ALLOWED_WITHOUT_TENANT, config.name))
       .filter(({ config }) => {
         const column = tenantColumn(config);
         return !column || !column.notNull;
@@ -116,11 +117,44 @@ describe("fronteira por tenant no schema Drizzle", () => {
     );
 
     const nowHasTenant = tables
-      .filter(({ config }) => config.name in ALLOWED_WITHOUT_TENANT)
+      .filter(({ config }) => Object.hasOwn(ALLOWED_WITHOUT_TENANT, config.name))
       .filter(({ config }) => tenantColumn(config))
       .map(({ config }) => config.name);
 
     expect(unknown).toEqual([]);
     expect(nowHasTenant).toEqual([]);
+  });
+
+  it("todo arquivo do diretório do schema é re-exportado por index.ts", () => {
+    const dir = new URL("./schema/", import.meta.url);
+    const index = readFileSync(new URL("./schema/index.ts", import.meta.url), "utf8");
+    const files = readdirSync(dir)
+      .filter((name) => name.endsWith(".ts") && name !== "index.ts")
+      .map((name) => name.replace(/\.ts$/, ""));
+
+    const notExported = files.filter(
+      (name) => !index.includes(`from "./${name}"`),
+    );
+    expect(notExported).toEqual([]);
+  });
+
+  it("toda tabela aparece em db/rls.sql (RLS habilitada ou acesso revogado)", () => {
+    const sql = readFileSync(
+      new URL("../../db/rls.sql", import.meta.url),
+      "utf8",
+    ).replace(/--.*$/gm, "");
+
+    const missing = tables
+      .filter(({ config }) => {
+        const name = config.name;
+        return !(
+          sql.includes(`public.${name}`) ||
+          sql.includes(`public."${name}"`) ||
+          sql.includes(`'${name}'`)
+        );
+      })
+      .map(({ config }) => config.name);
+
+    expect(missing).toEqual([]);
   });
 });
